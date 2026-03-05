@@ -1,0 +1,990 @@
+{
+  "server": {
+    "name": "axon620-catalog-mcp",
+    "version": "1.0.0",
+    "description": "TMF 620 Product Catalog Management MCP Server - Exposes telecom product catalog capabilities as AI-consumable tools",
+    "protocolVersion": "2024-11-05"
+  },
+  "capabilities": {
+    "tools": { "listChanged": true },
+    "resources": { "subscribe": false, "listChanged": false },
+    "prompts": { "listChanged": false }
+  },
+  "transport": {
+    "type": "sse",
+    "httpEndpoint": "/mcp",
+    "wsEndpoint": "/mcp/ws"
+  },
+  "tools": [
+    {
+      "name": "GetProductDetails",
+      "description": "Retrieve full product offering details from the TMF 620 catalog by ID or name. Returns comprehensive information including description, lifecycle status, pricing, specifications, categories, channels, market segments, bundled products, and product relationships. Use this when the user asks about a specific product or when you need detailed information about an offering to answer a question.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "description": "The unique identifier (UUID or catalog code) of the product offering. Example: 'PO-FIBER-1G-001'"
+          },
+          "productName": {
+            "type": "string",
+            "description": "The name or partial name of the product offering for fuzzy lookup. Example: 'Fiber 1Gbps'"
+          },
+          "includeRelated": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include related products (substitutes, upsells, prerequisites)"
+          },
+          "includePricing": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include full pricing details with alterations"
+          },
+          "includeSpecifications": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include product specification characteristics"
+          }
+        },
+        "oneOf": [
+          { "required": ["productId"] },
+          { "required": ["productName"] }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "href": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "lifecycleStatus": { "type": "string", "enum": ["In study", "In design", "In test", "Active", "Launched", "Retired", "Obsolete", "Rejected"] },
+          "validFor": { "$ref": "#/definitions/TimePeriod" },
+          "version": { "type": "string" },
+          "productSpecification": { "type": "object" },
+          "productOfferingPrice": { "type": "array", "items": { "type": "object" } },
+          "category": { "type": "array", "items": { "type": "object" } },
+          "channel": { "type": "array", "items": { "type": "object" } },
+          "marketSegment": { "type": "array", "items": { "type": "object" } },
+          "bundledProductOffering": { "type": "array", "items": { "type": "object" } },
+          "productOfferingRelationship": { "type": "array", "items": { "type": "object" } },
+          "place": { "type": "array", "items": { "type": "object" } },
+          "semanticContext": { "type": "object" }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["product lookup", "catalog browsing", "offering details", "product information"],
+        "prerequisites": [],
+        "followUpTools": ["GetPricingDetails", "GetCompatibleProducts", "CompareOfferings", "CheckServiceability"],
+        "domainContext": "TMF 620 ProductOffering entity - the primary commercial wrapper around a product specification"
+      }
+    },
+    {
+      "name": "SearchOfferings",
+      "description": "Perform a semantic search across the TMF 620 product catalog. Supports natural language queries and structured filters. Returns ranked results with relevance scores. Use this when the user wants to browse, discover, or find products matching certain criteria such as market segment, price range, region, or product category.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Natural language search query. Example: 'high-speed internet for enterprise customers'"
+          },
+          "marketSegment": {
+            "type": "string",
+            "description": "Filter by market segment. Example: 'Enterprise', 'Consumer', 'SMB', 'Wholesale'"
+          },
+          "region": {
+            "type": "string",
+            "description": "Filter by geographic region or place. Example: 'North America', 'EMEA', 'APAC'"
+          },
+          "lifecycleStatus": {
+            "type": "string",
+            "enum": ["In study", "In design", "In test", "Active", "Launched", "Retired", "Obsolete", "Rejected"],
+            "description": "Filter by lifecycle status. Defaults to showing only Active and Launched if not specified."
+          },
+          "priceRange": {
+            "type": "object",
+            "properties": {
+              "min": { "type": "number", "description": "Minimum price in the specified currency" },
+              "max": { "type": "number", "description": "Maximum price in the specified currency" },
+              "currency": { "type": "string", "default": "USD", "description": "ISO 4217 currency code" }
+            },
+            "description": "Filter by price range"
+          },
+          "category": {
+            "type": "string",
+            "description": "Filter by product category name or ID. Example: 'Broadband', 'Mobile', 'IoT'"
+          },
+          "channel": {
+            "type": "string",
+            "description": "Filter by distribution channel. Example: 'Online', 'Retail', 'Partner'"
+          },
+          "isBundle": {
+            "type": "boolean",
+            "description": "Filter to show only bundles (true) or only standalone products (false)"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Maximum number of results to return"
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "description": "Offset for pagination"
+          }
+        },
+        "required": ["query"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "totalResults": { "type": "integer" },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "relevanceScore": { "type": "number" },
+                "lifecycleStatus": { "type": "string" },
+                "category": { "type": "string" },
+                "startingPrice": { "type": "object" },
+                "highlights": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
+          "facets": { "type": "object" }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["product discovery", "catalog search", "finding alternatives", "market research"],
+        "prerequisites": [],
+        "followUpTools": ["GetProductDetails", "CompareOfferings", "RecommendBundle"],
+        "domainContext": "Searches across TMF 620 ProductOffering entities with semantic ranking"
+      }
+    },
+    {
+      "name": "ValidateBundle",
+      "description": "Validate a proposed product bundle for compatibility, dependencies, exclusivity rules, and cardinality constraints. Returns a detailed compatibility report indicating whether the bundle is valid, what issues exist, and suggestions for fixing problems. Use this before recommending or configuring a bundle for a customer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bundleItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productOfferingId": { "type": "string", "description": "Product offering ID to include in bundle" },
+                "quantity": { "type": "integer", "default": 1, "description": "Number of this item in the bundle" }
+              },
+              "required": ["productOfferingId"]
+            },
+            "minItems": 2,
+            "description": "List of product offerings to include in the proposed bundle"
+          },
+          "marketSegment": {
+            "type": "string",
+            "description": "Target market segment for validation context"
+          },
+          "region": {
+            "type": "string",
+            "description": "Target region for serviceability validation"
+          }
+        },
+        "required": ["bundleItems"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "valid": { "type": "boolean" },
+          "bundlePrice": { "type": "object" },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": { "type": "string", "enum": ["ERROR", "WARNING", "INFO"] },
+                "code": { "type": "string" },
+                "message": { "type": "string" },
+                "affectedItems": { "type": "array", "items": { "type": "string" } },
+                "suggestion": { "type": "string" }
+              }
+            }
+          },
+          "missingDependencies": { "type": "array", "items": { "type": "object" } },
+          "exclusivityConflicts": { "type": "array", "items": { "type": "object" } },
+          "cardinalityViolations": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["bundle configuration", "order validation", "compatibility check"],
+        "prerequisites": ["Know the product offering IDs to validate"],
+        "followUpTools": ["SimulatePrice", "GetCompatibleProducts", "RecommendBundle"],
+        "domainContext": "Validates against TMF 620 BundledProductOffering constraints, ProductOfferingRelationship rules"
+      }
+    },
+    {
+      "name": "GetPricingDetails",
+      "description": "Get detailed pricing information for a product offering including all price components, recurring charges, one-time fees, usage-based pricing, price alterations (discounts, surcharges), tax information, and contract terms. Use this when a customer asks about the cost of a specific product.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": {
+            "type": "string",
+            "description": "The product offering ID to get pricing for"
+          },
+          "priceType": {
+            "type": "string",
+            "enum": ["recurring", "oneTime", "usage", "all"],
+            "default": "all",
+            "description": "Filter by price type"
+          },
+          "currency": {
+            "type": "string",
+            "default": "USD",
+            "description": "ISO 4217 currency code for price display"
+          },
+          "includeAlterations": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include price alterations (discounts, promotions)"
+          },
+          "includeTax": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to include tax estimates"
+          }
+        },
+        "required": ["productOfferingId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": { "type": "string" },
+          "productOfferingName": { "type": "string" },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "priceType": { "type": "string" },
+                "price": { "type": "object" },
+                "unitOfMeasure": { "type": "string" },
+                "recurringChargePeriod": { "type": "string" },
+                "alterations": { "type": "array", "items": { "type": "object" } }
+              }
+            }
+          },
+          "taxEstimate": { "type": "object" },
+          "contractTerms": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["pricing inquiry", "cost analysis", "discount lookup", "billing details"],
+        "prerequisites": ["Need a valid productOfferingId"],
+        "followUpTools": ["SimulatePrice", "CompareOfferings", "GetPromotions"],
+        "domainContext": "TMF 620 ProductOfferingPrice with PricingLogicAlgorithm and ProductOfferingPriceAlteration"
+      }
+    },
+    {
+      "name": "SimulatePrice",
+      "description": "Simulate the total price for a bundle or set of products with applied discounts, contract terms, and tax calculations. Provides a detailed line-item breakdown showing how the final price is computed. Use this to give customers an accurate price quote for a combination of products.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productOfferingId": { "type": "string" },
+                "quantity": { "type": "integer", "default": 1 },
+                "characteristics": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string" },
+                  "description": "Selected characteristic values that may affect pricing (e.g., bandwidth tier)"
+                }
+              },
+              "required": ["productOfferingId"]
+            },
+            "description": "Products to include in the price simulation"
+          },
+          "contractTermMonths": {
+            "type": "integer",
+            "description": "Contract duration in months for term-based discounts. Example: 12, 24, 36"
+          },
+          "promotionCodes": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Promotion or discount codes to apply"
+          },
+          "currency": {
+            "type": "string",
+            "default": "USD",
+            "description": "ISO 4217 currency code"
+          },
+          "taxRegion": {
+            "type": "string",
+            "description": "Region for tax calculation. Example: 'US-CA', 'UK', 'DE'"
+          }
+        },
+        "required": ["items"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productOfferingId": { "type": "string" },
+                "productName": { "type": "string" },
+                "quantity": { "type": "integer" },
+                "unitPrice": { "type": "object" },
+                "lineTotal": { "type": "object" },
+                "discountsApplied": { "type": "array", "items": { "type": "object" } }
+              }
+            }
+          },
+          "subtotal": { "type": "object" },
+          "totalDiscounts": { "type": "object" },
+          "taxAmount": { "type": "object" },
+          "grandTotal": { "type": "object" },
+          "recurringTotal": { "type": "object" },
+          "oneTimeTotal": { "type": "object" },
+          "contractSummary": { "type": "object" },
+          "savings": { "type": "object" }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["price quote", "bundle pricing", "discount simulation", "total cost calculation"],
+        "prerequisites": ["Need product offering IDs; optionally run ValidateBundle first"],
+        "followUpTools": ["ValidateBundle", "GetPromotions"],
+        "domainContext": "Calculates across TMF 620 ProductOfferingPrice, alterations, and bundled pricing rules"
+      }
+    },
+    {
+      "name": "GetCategoryTree",
+      "description": "Retrieve the hierarchical category structure of the product catalog. Returns parent-child relationships, category descriptions, and the number of offerings in each category. Use this to understand how the catalog is organized or to help users navigate to the right product area.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rootCategoryId": {
+            "type": "string",
+            "description": "Start from a specific category. Omit to get the full tree from root."
+          },
+          "depth": {
+            "type": "integer",
+            "default": -1,
+            "minimum": -1,
+            "description": "Maximum depth to traverse. -1 for unlimited depth."
+          },
+          "includeOfferingCount": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include the count of offerings in each category"
+          },
+          "lifecycleFilter": {
+            "type": "string",
+            "enum": ["Active", "Launched", "All"],
+            "default": "Launched",
+            "description": "Only count offerings with this lifecycle status"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "parentId": { "type": "string" },
+                "children": { "type": "array", "items": { "$ref": "#" } },
+                "offeringCount": { "type": "integer" },
+                "isLeaf": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["catalog navigation", "category browsing", "product organization"],
+        "prerequisites": [],
+        "followUpTools": ["SearchOfferings", "GetMarketSegmentOfferings"],
+        "domainContext": "TMF 620 Category entity hierarchy with sub-category relationships"
+      }
+    },
+    {
+      "name": "GetCompatibleProducts",
+      "description": "Find products that are compatible with a given product offering. Returns products that can be bundled together, add-ons, required dependencies, and complementary services. Use this when building a solution or recommending additional products to a customer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": {
+            "type": "string",
+            "description": "The product offering to find compatible products for"
+          },
+          "relationshipType": {
+            "type": "string",
+            "enum": ["bundled", "addon", "dependency", "complementary", "substitute", "all"],
+            "default": "all",
+            "description": "Type of compatibility relationship to return"
+          },
+          "marketSegment": {
+            "type": "string",
+            "description": "Filter compatible products by market segment"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": ["productOfferingId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceProduct": { "type": "object" },
+          "compatibleProducts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "relationshipType": { "type": "string" },
+                "mandatory": { "type": "boolean" },
+                "description": { "type": "string" },
+                "startingPrice": { "type": "object" }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["upselling", "cross-selling", "solution building", "add-on discovery"],
+        "prerequisites": ["Need a valid productOfferingId"],
+        "followUpTools": ["ValidateBundle", "SimulatePrice", "CompareOfferings"],
+        "domainContext": "Uses TMF 620 ProductOfferingRelationship to find related offerings"
+      }
+    },
+    {
+      "name": "GetProductSpecification",
+      "description": "Get the detailed product specification for a product offering, including all configurable characteristics, their allowed values, validation rules, and groupings. Use this when the user needs technical details about a product or when configuring a product order.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "specificationId": {
+            "type": "string",
+            "description": "The product specification ID"
+          },
+          "productOfferingId": {
+            "type": "string",
+            "description": "Alternatively, look up the specification via a product offering ID"
+          },
+          "includeCharacteristics": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include the full list of characteristics"
+          }
+        },
+        "oneOf": [
+          { "required": ["specificationId"] },
+          { "required": ["productOfferingId"] }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "version": { "type": "string" },
+          "lifecycleStatus": { "type": "string" },
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "valueType": { "type": "string" },
+                "configurable": { "type": "boolean" },
+                "minCardinality": { "type": "integer" },
+                "maxCardinality": { "type": "integer" },
+                "allowedValues": { "type": "array" },
+                "defaultValue": {},
+                "validationRule": { "type": "string" }
+              }
+            }
+          },
+          "resourceSpecification": { "type": "array", "items": { "type": "object" } },
+          "serviceSpecification": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["technical details", "product configuration", "spec comparison", "order configuration"],
+        "prerequisites": ["Need specificationId or productOfferingId"],
+        "followUpTools": ["SearchByCharacteristic", "CompareOfferings"],
+        "domainContext": "TMF 620 ProductSpecification with ProductSpecCharacteristic"
+      }
+    },
+    {
+      "name": "CompareOfferings",
+      "description": "Compare multiple product offerings side-by-side across dimensions like pricing, specifications, features, coverage, and contract terms. Returns a structured comparison matrix. Use this when a customer is deciding between multiple products or when you need to highlight differences.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offeringIds": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 2,
+            "maxItems": 5,
+            "description": "List of product offering IDs to compare"
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["pricing", "specifications", "features", "coverage", "contractTerms", "all"]
+            },
+            "default": ["all"],
+            "description": "Which comparison dimensions to include"
+          },
+          "currency": {
+            "type": "string",
+            "default": "USD"
+          }
+        },
+        "required": ["offeringIds"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "offerings": { "type": "array", "items": { "type": "object" } },
+          "comparisonMatrix": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "recommendation": { "type": "string" },
+          "differentiators": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["product comparison", "decision support", "feature analysis"],
+        "prerequisites": ["Need at least 2 product offering IDs"],
+        "followUpTools": ["GetProductDetails", "SimulatePrice", "ValidateBundle"],
+        "domainContext": "Cross-references TMF 620 ProductOffering, ProductSpecification, and ProductOfferingPrice"
+      }
+    },
+    {
+      "name": "GetPromotions",
+      "description": "Get active promotions, discounts, and special offers applicable to one or more product offerings. Returns promotion details, eligibility criteria, discount amounts, and validity periods. Use this when a customer asks about deals, discounts, or current offers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": {
+            "type": "string",
+            "description": "Get promotions for a specific product offering"
+          },
+          "category": {
+            "type": "string",
+            "description": "Get promotions for a product category"
+          },
+          "marketSegment": {
+            "type": "string",
+            "description": "Filter promotions by market segment"
+          },
+          "activeOnly": {
+            "type": "boolean",
+            "default": true,
+            "description": "Only return currently active promotions"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "promotions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "discountType": { "type": "string" },
+                "discountValue": { "type": "object" },
+                "validFor": { "type": "object" },
+                "eligibilityCriteria": { "type": "array", "items": { "type": "string" } },
+                "applicableOfferings": { "type": "array", "items": { "type": "string" } },
+                "stackable": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["promotion lookup", "discount inquiry", "deal finding", "campaign information"],
+        "prerequisites": [],
+        "followUpTools": ["SimulatePrice", "GetProductDetails"],
+        "domainContext": "TMF 620 ProductOfferingPriceAlteration used as promotional discounts"
+      }
+    },
+    {
+      "name": "CheckServiceability",
+      "description": "Check whether a product offering is available and serviceable in a specific geographic region or location. Returns availability status, estimated provisioning time, and any regional restrictions. Use this when a customer asks if a product is available in their area.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": {
+            "type": "string",
+            "description": "The product offering to check serviceability for"
+          },
+          "region": {
+            "type": "string",
+            "description": "Geographic region to check. Example: 'US-CA', 'UK-London', 'DE-Berlin'"
+          },
+          "postalCode": {
+            "type": "string",
+            "description": "Postal/ZIP code for precise location checking"
+          },
+          "coordinates": {
+            "type": "object",
+            "properties": {
+              "latitude": { "type": "number" },
+              "longitude": { "type": "number" }
+            },
+            "description": "GPS coordinates for precise location checking"
+          }
+        },
+        "required": ["productOfferingId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "serviceable": { "type": "boolean" },
+          "productOfferingId": { "type": "string" },
+          "region": { "type": "string" },
+          "availabilityStatus": { "type": "string", "enum": ["Available", "Limited", "Planned", "NotAvailable"] },
+          "estimatedProvisioningDays": { "type": "integer" },
+          "restrictions": { "type": "array", "items": { "type": "string" } },
+          "alternativeRegions": { "type": "array", "items": { "type": "string" } },
+          "alternativeProducts": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["availability check", "coverage inquiry", "serviceability", "regional availability"],
+        "prerequisites": ["Need productOfferingId and a location"],
+        "followUpTools": ["GetProductDetails", "SearchOfferings"],
+        "domainContext": "Uses TMF 620 Place associations on ProductOffering to determine geographic availability"
+      }
+    },
+    {
+      "name": "RecommendBundle",
+      "description": "AI-driven bundle recommendation engine. Given customer needs, preferences, budget, and existing services, recommends optimal product bundles with justifications. Use this when a customer describes what they need and you want to suggest the best combination of products.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customerNeeds": {
+            "type": "string",
+            "description": "Natural language description of customer requirements. Example: 'Need internet and phone for a small office with 20 employees'"
+          },
+          "marketSegment": {
+            "type": "string",
+            "description": "Customer market segment: 'Consumer', 'SMB', 'Enterprise', 'Wholesale'"
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "maxMonthly": { "type": "number" },
+              "maxOneTime": { "type": "number" },
+              "currency": { "type": "string", "default": "USD" }
+            },
+            "description": "Customer budget constraints"
+          },
+          "existingProducts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "IDs of products the customer already has"
+          },
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "contractLength": { "type": "string", "enum": ["none", "12months", "24months", "36months"] },
+              "prioritize": { "type": "string", "enum": ["price", "performance", "flexibility", "coverage"] }
+            },
+            "description": "Customer preferences for recommendation ranking"
+          },
+          "region": {
+            "type": "string",
+            "description": "Customer location for serviceability filtering"
+          },
+          "maxRecommendations": {
+            "type": "integer",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": ["customerNeeds"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rank": { "type": "integer" },
+                "bundleName": { "type": "string" },
+                "products": { "type": "array", "items": { "type": "object" } },
+                "monthlyTotal": { "type": "object" },
+                "oneTimeTotal": { "type": "object" },
+                "fitScore": { "type": "number" },
+                "justification": { "type": "string" },
+                "tradeoffs": { "type": "string" },
+                "savingsVsSeparate": { "type": "object" }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["bundle recommendation", "solution design", "needs analysis", "product suggestion"],
+        "prerequisites": [],
+        "followUpTools": ["ValidateBundle", "SimulatePrice", "CompareOfferings"],
+        "domainContext": "AI layer over TMF 620 catalog using product relationships, pricing, and compatibility rules"
+      }
+    },
+    {
+      "name": "GetLifecycleStatus",
+      "description": "Get the current lifecycle status and full status history for a product offering. Shows when the product entered each lifecycle stage, planned transitions, and end-of-life dates. Use this to understand whether a product is current, being retired, or planned for launch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": {
+            "type": "string",
+            "description": "The product offering ID"
+          },
+          "includeHistory": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include the full status transition history"
+          },
+          "includePlanned": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include planned future transitions"
+          }
+        },
+        "required": ["productOfferingId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "productOfferingId": { "type": "string" },
+          "productName": { "type": "string" },
+          "currentStatus": { "type": "string" },
+          "statusSince": { "type": "string", "format": "date-time" },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "status": { "type": "string" },
+                "enteredAt": { "type": "string", "format": "date-time" },
+                "exitedAt": { "type": "string", "format": "date-time" },
+                "reason": { "type": "string" }
+              }
+            }
+          },
+          "plannedTransitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "targetStatus": { "type": "string" },
+                "plannedDate": { "type": "string", "format": "date-time" },
+                "reason": { "type": "string" }
+              }
+            }
+          },
+          "endOfLife": { "type": "string", "format": "date-time" },
+          "endOfSale": { "type": "string", "format": "date-time" }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["lifecycle inquiry", "product status", "retirement planning", "launch timeline"],
+        "prerequisites": ["Need productOfferingId"],
+        "followUpTools": ["GetProductDetails", "SearchOfferings"],
+        "domainContext": "TMF 620 lifecycleStatus field with extended status tracking"
+      }
+    },
+    {
+      "name": "SearchByCharacteristic",
+      "description": "Search for products by specific characteristic values. Supports exact match, range queries, and comparison operators. Use this when looking for products with specific technical attributes like bandwidth, storage, or speed. Example: find all products with bandwidth greater than 100Mbps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "characteristics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Characteristic name. Example: 'bandwidth', 'storage', 'downloadSpeed'" },
+                "operator": { "type": "string", "enum": ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "in"], "default": "eq" },
+                "value": { "description": "The value to compare against. Can be string, number, or array for 'in' operator" }
+              },
+              "required": ["name", "value"]
+            },
+            "minItems": 1,
+            "description": "Characteristic filters to apply"
+          },
+          "matchAll": {
+            "type": "boolean",
+            "default": true,
+            "description": "If true, all characteristics must match (AND). If false, any match is sufficient (OR)."
+          },
+          "lifecycleStatus": {
+            "type": "string",
+            "description": "Filter by lifecycle status"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": ["characteristics"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "totalResults": { "type": "integer" },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "matchedCharacteristics": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "allCharacteristics": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["technical search", "spec-based filtering", "characteristic comparison"],
+        "prerequisites": ["Know the characteristic names and desired values"],
+        "followUpTools": ["GetProductDetails", "CompareOfferings", "GetProductSpecification"],
+        "domainContext": "Queries TMF 620 ProductSpecCharacteristic values across product offerings"
+      }
+    },
+    {
+      "name": "GetMarketSegmentOfferings",
+      "description": "Get all product offerings available for a specific market segment. Returns offerings grouped by category with summary information. Use this to explore what products are targeted at a particular customer segment like Enterprise, Consumer, or SMB.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "marketSegment": {
+            "type": "string",
+            "description": "The market segment to query. Example: 'Enterprise', 'Consumer', 'SMB', 'Wholesale', 'Government'"
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional category filter within the segment"
+          },
+          "includeRetired": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to include retired products"
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": ["name", "price", "popularity", "newest"],
+            "default": "popularity"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": ["marketSegment"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "marketSegment": { "type": "string" },
+          "totalOfferings": { "type": "integer" },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "categoryName": { "type": "string" },
+                "offerings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "description": { "type": "string" },
+                      "startingPrice": { "type": "object" },
+                      "lifecycleStatus": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "semanticHints": {
+        "useCases": ["segment exploration", "market analysis", "segment-specific catalog"],
+        "prerequisites": [],
+        "followUpTools": ["GetProductDetails", "SearchOfferings", "RecommendBundle"],
+        "domainContext": "Filters TMF 620 ProductOffering by MarketSegmentRef association"
+      }
+    }
+  ]
+}

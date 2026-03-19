@@ -5,6 +5,7 @@ import com.axon.catalog.application.service.CategoryService;
 import com.axon.catalog.application.service.ProductOfferingService;
 import com.axon.catalog.application.service.ProductSpecificationService;
 import com.axon.catalog.application.service.ProductOfferingPriceService;
+import com.axon.catalog.domain.model.LifecycleStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -51,22 +52,24 @@ public class LifecycleController {
             throw new IllegalArgumentException("entityType, entityId, and targetStatus are required");
         }
 
+        LifecycleStatus parsedStatus = LifecycleStatus.fromTmfValue(targetStatus);
+
         Object result;
         switch (entityType) {
             case "catalog":
-                result = productCatalogService.transitionLifecycle(entityId, targetStatus);
+                result = productCatalogService.transitionLifecycle(entityId, parsedStatus);
                 break;
             case "category":
-                result = categoryService.transitionLifecycle(entityId, targetStatus);
+                result = categoryService.transitionLifecycle(entityId, parsedStatus);
                 break;
             case "productOffering":
-                result = productOfferingService.transitionLifecycle(entityId, targetStatus);
+                result = productOfferingService.transitionLifecycle(entityId, parsedStatus);
                 break;
             case "productSpecification":
-                result = productSpecificationService.transitionLifecycle(entityId, targetStatus);
+                result = productSpecificationService.transitionLifecycle(entityId, parsedStatus);
                 break;
             case "productOfferingPrice":
-                result = productOfferingPriceService.transitionLifecycle(entityId, targetStatus);
+                result = productOfferingPriceService.transitionLifecycle(entityId, parsedStatus);
                 break;
             default:
                 throw new IllegalArgumentException("Unknown entityType: " + entityType);

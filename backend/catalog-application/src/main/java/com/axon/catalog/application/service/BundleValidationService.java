@@ -20,6 +20,21 @@ public class BundleValidationService {
     }
 
     /**
+     * Validates a bundle by offering id and returns API-friendly response fields.
+     */
+    public Map<String, Object> validateBundle(String bundleOfferingId) {
+        ProductOffering offering = offeringRepository.findById(bundleOfferingId)
+                .orElseThrow(() -> new RuntimeException("ProductOffering not found with id: " + bundleOfferingId));
+
+        List<String> errors = validate(offering);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("bundleOfferingId", bundleOfferingId);
+        result.put("valid", errors.isEmpty());
+        result.put("errors", errors);
+        return result;
+    }
+
+    /**
      * Validates the full bundle composition of a product offering.
      * Checks existence, lifecycle status, circular references, and quantity constraints.
      *

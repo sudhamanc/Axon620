@@ -1,8 +1,8 @@
 package com.axon.catalog.api.controller;
 
 import com.axon.catalog.application.service.PriceSimulationService;
-import com.axon.catalog.domain.model.SimulationRequest;
-import com.axon.catalog.domain.model.SimulationResult;
+import com.axon.catalog.application.service.dto.SimulationRequest;
+import com.axon.catalog.application.service.dto.SimulationResult;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 

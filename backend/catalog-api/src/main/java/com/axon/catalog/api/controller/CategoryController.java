@@ -1,6 +1,7 @@
 package com.axon.catalog.api.controller;
 
 import com.axon.catalog.application.service.CategoryService;
+import com.axon.catalog.domain.model.LifecycleStatus;
 import com.axon.catalog.domain.model.Category;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -54,7 +55,7 @@ public class CategoryController {
     public ResponseEntity<Category> transitionLifecycle(
             @PathVariable String id,
             @RequestBody Map<String, String> body) {
-        String targetStatus = body.get("targetStatus");
+        LifecycleStatus targetStatus = LifecycleStatus.fromTmfValue(body.get("targetStatus"));
         Category updated = categoryService.transitionLifecycle(id, targetStatus);
         return ResponseEntity.ok(updated);
     }

@@ -1,5 +1,6 @@
 package com.axon.catalog.domain.model;
 
+import com.axon.catalog.domain.model.common.RelatedParty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
